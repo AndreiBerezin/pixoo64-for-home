@@ -59,6 +59,9 @@ Timer<br/><img src="static/readme/timer.png" alt="timer" width="400"/>
 <td width="50%" style="padding: 16px">
 ON AIR<br/><img src="static/readme/on_air.png" alt="on_air" width="400"/>
 </td>
+<td width="50%" style="padding: 16px">
+Intercom<br/><img src="static/readme/doorbell.png" alt="doorbell" width="400"/>
+</td>
 </tr>
 </table>
 
@@ -171,11 +174,11 @@ make build              # universal binary build/micwatch (arm64 + x86_64)
 
 ## 🔔 Intercom via Home Assistant (optional)
 
-When someone rings a Dom.ru or Elektronny Gorod intercom, the display shows the intercom camera frame and refreshes it every second while the call lasts. Once the call is answered or rejected the screen returns to normal; if the end-of-call signal gets lost, it returns on its own after a minute.
+When someone rings a Dom.ru or Elektronny Gorod intercom, the display shows the intercom camera frame and refreshes it every few seconds while the call lasts. Once the call is answered or rejected the screen returns to normal; if the end-of-call signal gets lost, it returns on its own after a minute.
 
 The call is detected by the [domru-elektronny-gorod](https://github.com/gentslava/domru-elektronny-gorod) Home Assistant integration, and pixoo64-for-home fetches the frame through the Home Assistant API. Without `HA_URL` and `HA_TOKEN` the feature is disabled and everything else works as usual.
 
-1. Install the integration in Home Assistant. Version 5.x needs Home Assistant 2026.12 or newer; use 4.1.0 for older versions.
+1. Install the integration in Home Assistant.
 2. Create a long-lived access token: user profile → Security → Long-lived access tokens.
 3. Pass `HA_URL` and `HA_TOKEN` to the container.
 4. Add the commands and the automation to Home Assistant's `configuration.yaml`. Replace `PIXOO_HOST` with the address where pixoo64-for-home runs and `YOUR_INTERCOM` with your intercom name from Developer tools → States:

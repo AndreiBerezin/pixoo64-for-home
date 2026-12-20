@@ -145,6 +145,21 @@ func TestDoorbell_FetchFrame(t *testing.T) {
 		assert.Nil(t, frame)
 	})
 
+	t.Run("frame fetched after stop is not kept for next call", func(t *testing.T) {
+		isHAUp.Store(true)
+		doorbell := New(homeassistant.New(haServer.URL, "tok"))
+		doorbell.Start("camera.door", t0)
+		doorbell.Stop()
+		_, err := doorbell.FetchFrame(context.Background(), "camera.door")
+		require.NoError(t, err)
+
+		isHAUp.Store(false)
+		doorbell.Start("camera.door", t0.Add(time.Second))
+		frame, err := doorbell.FetchFrame(context.Background(), "camera.door")
+		assert.Error(t, err)
+		assert.Nil(t, frame)
+	})
+
 	t.Run("returns fresh frame and keeps it on second ring when ha fails", func(t *testing.T) {
 		isHAUp.Store(true)
 		doorbell := New(homeassistant.New(haServer.URL, "tok"))

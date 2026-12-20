@@ -67,7 +67,9 @@ func (d *Doorbell) FetchFrame(ctx context.Context, camera string) (image.Image, 
 	if err != nil {
 		return d.lastFrame, fmt.Errorf("failed to get camera snapshot: %w", err)
 	}
-	d.lastFrame = snapshot
+	if d.camera != "" {
+		d.lastFrame = snapshot
+	}
 
 	return snapshot, nil
 }

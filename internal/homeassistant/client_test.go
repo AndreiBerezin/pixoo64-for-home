@@ -69,13 +69,18 @@ func TestClient_CameraSnapshot(t *testing.T) {
 
 func TestClient_CameraSnapshot_Timeout(t *testing.T) {
 	slowServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(3 * time.Second)
+		select {
+		case <-r.Context().Done():
+		case <-time.After(10 * time.Second):
+		}
 	}))
 	defer slowServer.Close()
 
 	client := New(slowServer.URL, "tok")
 	start := time.Now()
 	_, err := client.CameraSnapshot(context.Background(), "camera.door")
+	elapsed := time.Since(start)
 	assert.Error(t, err)
-	assert.Less(t, time.Since(start), 2500*time.Millisecond)
+	assert.Greater(t, elapsed, 7*time.Second)
+	assert.Less(t, elapsed, 9*time.Second)
 }
