@@ -127,6 +127,7 @@ func (s *State) nextDrawInterval() time.Duration {
 	return drawInterval
 }
 
+// во время звонка не ждем 5 минут после сбоя пиксу, иначе один сбой съест весь звонок
 func (s *State) errorRetryInterval() time.Duration {
 	if _, isDoorbellActive := s.doorbell.ActiveCamera(time.Now()); isDoorbellActive {
 		return doorbellDrawInterval

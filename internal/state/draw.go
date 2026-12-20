@@ -31,6 +31,7 @@ func (s *State) drawDoorbellState(camera string) error {
 	if err != nil {
 		log.Error("failed to fetch doorbell frame", zap.String("camera", camera), zap.Error(err))
 	}
+	// кадра еще нет - не перерисовываем, на пиксу остается последний обычный экран
 	if doorbellFrame == nil {
 		return nil
 	}

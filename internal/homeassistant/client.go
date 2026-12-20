@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	// свой клиент без ретраев: зависший HA не должен держать цикл звонка дольше 2 секунд
 	requestTimeout = 2 * time.Second
 	snapshotWidth  = "128"
 )
