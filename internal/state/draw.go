@@ -1,6 +1,7 @@
 package state
 
 import (
+	"context"
 	"fmt"
 	"image"
 	"image/png"
@@ -10,13 +11,37 @@ import (
 	"github.com/AndreiBerezin/pixoo64/internal/collector/types"
 	"github.com/AndreiBerezin/pixoo64/pkg/env"
 	"github.com/AndreiBerezin/pixoo64/pkg/log"
+	"go.uber.org/zap"
 )
 
 func (s *State) draw() error {
+	if camera, isDoorbellActive := s.doorbell.ActiveCamera(time.Now()); isDoorbellActive {
+		return s.drawDoorbellState(camera)
+	}
+
 	if err := s.prepareScreens(); err != nil {
 		return fmt.Errorf("failed to prepare screens: %w", err)
 	}
 
+	return s.sendScreen()
+}
+
+func (s *State) drawDoorbellState(camera string) error {
+	doorbellFrame, err := s.doorbell.FetchFrame(context.Background(), camera)
+	if err != nil {
+		log.Error("failed to fetch doorbell frame", zap.String("camera", camera), zap.Error(err))
+	}
+	if doorbellFrame == nil {
+		return nil
+	}
+
+	s.screens.Reset()
+	s.screens.DrawDoorbell(doorbellFrame)
+
+	return s.sendScreen()
+}
+
+func (s *State) sendScreen() error {
 	if env.IsDebug() {
 		if err := devImgDraw(s.screens.Image()); err != nil {
 			return fmt.Errorf("failed to draw dev image: %w", err)

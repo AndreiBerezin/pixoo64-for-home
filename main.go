@@ -6,6 +6,8 @@ import (
 	"syscall"
 
 	"github.com/AndreiBerezin/pixoo64/internal/collector"
+	"github.com/AndreiBerezin/pixoo64/internal/doorbell"
+	"github.com/AndreiBerezin/pixoo64/internal/homeassistant"
 	"github.com/AndreiBerezin/pixoo64/internal/server"
 	"github.com/AndreiBerezin/pixoo64/internal/state"
 	"github.com/AndreiBerezin/pixoo64/internal/timer"
@@ -33,7 +35,14 @@ func main() {
 	collector := collector.New()
 	collector.Start()
 
-	state := state.New(collector, timerManager)
+	haURL := os.Getenv("HA_URL")
+	haToken := os.Getenv("HA_TOKEN")
+	var haClient *homeassistant.Client
+	if haURL != "" && haToken != "" {
+		haClient = homeassistant.New(haURL, haToken)
+	}
+
+	state := state.New(collector, timerManager, doorbell.New(haClient))
 	state.Start()
 
 	srv := server.New(os.Getenv("SERVER_ADDRESS"), state)

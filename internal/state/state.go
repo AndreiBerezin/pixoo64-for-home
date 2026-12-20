@@ -6,6 +6,7 @@ import (
 
 	"github.com/AndreiBerezin/pixoo64/internal/collector"
 	"github.com/AndreiBerezin/pixoo64/internal/collector/types"
+	"github.com/AndreiBerezin/pixoo64/internal/doorbell"
 	"github.com/AndreiBerezin/pixoo64/internal/pixoo64"
 	"github.com/AndreiBerezin/pixoo64/internal/screens"
 	"github.com/AndreiBerezin/pixoo64/internal/timer"
@@ -17,10 +18,11 @@ const (
 	deviceWidth  = 64
 	deviceHeight = 64
 
-	drawInterval      = 1 * time.Minute
-	timerDrawInterval = 20 * time.Second
-	timerBeepInterval = 1 * time.Minute
-	errorInterval     = 5 * time.Minute
+	drawInterval         = 1 * time.Minute
+	timerDrawInterval    = 20 * time.Second
+	doorbellDrawInterval = 1 * time.Second
+	timerBeepInterval    = 1 * time.Minute
+	errorInterval        = 5 * time.Minute
 )
 
 type drawFn func(*types.CollectedData) error
@@ -46,6 +48,8 @@ type State struct {
 	screens      *screens.Screens
 	timerManager *timer.Manager
 	rotation     rotation
+	wake         chan struct{}
+	doorbell     *doorbell.Doorbell
 
 	onAir             atomic.Bool
 	onAirStartTime    time.Time
@@ -57,15 +61,34 @@ func (s *State) SetOnAir(on bool) {
 	if on {
 		s.onAirStartTime = time.Now()
 	}
+	s.wakeUp()
 }
 
-func New(collector *collector.Collector, timerManager *timer.Manager) *State {
+func (s *State) SetDoorbell(on bool, camera string) {
+	if on {
+		s.doorbell.Start(camera, time.Now())
+	} else {
+		s.doorbell.Stop()
+	}
+	s.wakeUp()
+}
+
+func (s *State) wakeUp() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+func New(collector *collector.Collector, timerManager *timer.Manager, doorbell *doorbell.Doorbell) *State {
 	sc := screens.New(deviceWidth, deviceHeight)
 	return &State{
 		device:       pixoo64.New(deviceWidth, deviceHeight),
 		collector:    collector,
 		screens:      sc,
 		timerManager: timerManager,
+		doorbell:     doorbell,
+		wake:         make(chan struct{}, 1),
 		rotation: rotation{
 			customTopScreens: []drawFn{
 				sc.DrawTopCurrentWeather,
@@ -85,16 +108,35 @@ func (s *State) Start() {
 		for {
 			if err := s.draw(); err != nil {
 				log.Error("failed to draw screen: ", zap.Error(err))
-				time.Sleep(errorInterval)
+				s.sleep(s.errorRetryInterval())
 				continue
 			}
 
-			isTimerActive := s.timerManager.ActiveTimer() != nil
-			if isTimerActive {
-				time.Sleep(timerDrawInterval)
-			} else {
-				time.Sleep(drawInterval)
-			}
+			s.sleep(s.nextDrawInterval())
 		}
 	}()
+}
+
+func (s *State) nextDrawInterval() time.Duration {
+	if _, isDoorbellActive := s.doorbell.ActiveCamera(time.Now()); isDoorbellActive {
+		return doorbellDrawInterval
+	}
+	if s.timerManager.ActiveTimer() != nil {
+		return timerDrawInterval
+	}
+	return drawInterval
+}
+
+func (s *State) errorRetryInterval() time.Duration {
+	if _, isDoorbellActive := s.doorbell.ActiveCamera(time.Now()); isDoorbellActive {
+		return doorbellDrawInterval
+	}
+	return errorInterval
+}
+
+func (s *State) sleep(interval time.Duration) {
+	select {
+	case <-s.wake:
+	case <-time.After(interval):
+	}
 }

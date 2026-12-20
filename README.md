@@ -29,6 +29,9 @@
 <td width="50%" valign="top">⏱️ <b>Таймер</b><br/>Обратный отсчёт по cron-расписанию с прогресс-баром. Пищит каждую минуту.</td>
 <td width="50%" valign="top">🔴 <b>ON AIR</b><br/>Индикатор «в эфире» на нижней половине экрана во время звонков. Активируется через <b>micwatch</b> при захвате микрофона.</td>
 </tr>
+<tr>
+<td width="50%" valign="top">🔔 <b>Домофон</b><br/>Кадр с камеры домофона во время звонка. Опционально, через Home Assistant.</td>
+</tr>
 </table>
 
 ---
@@ -95,6 +98,8 @@ cp .env.example .env
 | `LON` | Долгота | `37.618` |
 | `YANDEX_WEATHER_KEY` | Ключ API Яндекс Погоды | `xxxxxxxx-xxxx-...` |
 | `TIMERS` | JSON-массив cron-таймеров | см. ниже |
+| `HA_URL` | Адрес Home Assistant для домофона (опционально) | `http://192.168.0.10:8123` |
+| `HA_TOKEN` | Долгоживущий токен Home Assistant (опционально) | `eyJhbGciOi...` |
 
 ### 🔑 Где взять ключ Яндекс Погоды
 
@@ -161,6 +166,45 @@ make build              # универсальный бинарник build/micw
 | `make restart HOST=...` | Перезапустить |
 | `make status` | Статус |
 | `make uninstall` | Удалить агент и бинарник |
+
+---
+
+## 🔔 Домофон через Home Assistant (опционально)
+
+Когда звонят в домофон Дом.ру или Электронного города, дисплей показывает кадр с камеры домофона и обновляет его раз в секунду, пока идет звонок. После ответа или сброса экран возвращается к обычному режиму, а если сигнал об окончании звонка потерялся, возвращается сам через минуту.
+
+Звонок ловит интеграция [domru-elektronny-gorod](https://github.com/gentslava/domru-elektronny-gorod) для Home Assistant, а pixoo64-for-home забирает кадр через API Home Assistant. Без `HA_URL` и `HA_TOKEN` функция выключена, остальное работает как обычно.
+
+1. Поставьте интеграцию в Home Assistant. Версии 5.x нужен Home Assistant 2026.12 или новее, для более старых подойдет 4.1.0.
+2. Создайте долгоживущий токен: профиль пользователя → «Безопасность» → «Долгосрочные токены доступа».
+3. Передайте контейнеру `HA_URL` и `HA_TOKEN`.
+4. Добавьте в `configuration.yaml` Home Assistant команды и автоматизацию. Вместо `PIXOO_HOST` подставьте адрес, где запущен pixoo64-for-home, а вместо `YOUR_INTERCOM` имя вашего домофона из «Инструменты разработчика → Состояния»:
+
+```yaml
+rest_command:
+  pixoo_doorbell_on:
+    url: "http://PIXOO_HOST:8080/doorbell/on?camera=camera.YOUR_INTERCOM"
+    method: post
+  pixoo_doorbell_off:
+    url: "http://PIXOO_HOST:8080/doorbell/off"
+    method: post
+
+automation pixoo_doorbell:
+  - alias: "Домофон: кадр на дисплей"
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: event.YOUR_INTERCOM_doorbell_call
+        not_from: [unavailable, unknown]
+    actions:
+      - choose:
+          - conditions: "{{ trigger.to_state.attributes.event_type == 'ring' }}"
+            sequence:
+              - action: rest_command.pixoo_doorbell_on
+          - conditions: "{{ trigger.to_state.attributes.event_type == 'ended' }}"
+            sequence:
+              - action: rest_command.pixoo_doorbell_off
+```
 
 ---
 

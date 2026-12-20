@@ -29,6 +29,9 @@ Shows weather, geomagnetism, moon phases, and a countdown timer on the Divoom Pi
 <td width="50%" valign="top">⏱️ <b>Timer</b><br/>Countdown on a cron schedule with a progress bar. Beeps every minute.</td>
 <td width="50%" valign="top">🔴 <b>ON AIR</b><br/>On-air indicator on the bottom half of the screen during calls. Activated by <b>micwatch</b> when the microphone is in use.</td>
 </tr>
+<tr>
+<td width="50%" valign="top">🔔 <b>Intercom</b><br/>Intercom camera frame while someone is ringing. Optional, via Home Assistant.</td>
+</tr>
 </table>
 
 ---
@@ -95,6 +98,8 @@ cp .env.example .env
 | `LON` | Longitude | `37.618` |
 | `YANDEX_WEATHER_KEY` | Yandex Weather API key | `xxxxxxxx-xxxx-...` |
 | `TIMERS` | JSON array of cron-based timers | see below |
+| `HA_URL` | Home Assistant address for the intercom (optional) | `http://192.168.0.10:8123` |
+| `HA_TOKEN` | Home Assistant long-lived access token (optional) | `eyJhbGciOi...` |
 
 ### 🔑 Getting a Yandex Weather API key
 
@@ -161,6 +166,45 @@ make build              # universal binary build/micwatch (arm64 + x86_64)
 | `make restart HOST=...` | Restart |
 | `make status` | Status |
 | `make uninstall` | Remove agent and binary |
+
+---
+
+## 🔔 Intercom via Home Assistant (optional)
+
+When someone rings a Dom.ru or Elektronny Gorod intercom, the display shows the intercom camera frame and refreshes it every second while the call lasts. Once the call is answered or rejected the screen returns to normal; if the end-of-call signal gets lost, it returns on its own after a minute.
+
+The call is detected by the [domru-elektronny-gorod](https://github.com/gentslava/domru-elektronny-gorod) Home Assistant integration, and pixoo64-for-home fetches the frame through the Home Assistant API. Without `HA_URL` and `HA_TOKEN` the feature is disabled and everything else works as usual.
+
+1. Install the integration in Home Assistant. Version 5.x needs Home Assistant 2026.12 or newer; use 4.1.0 for older versions.
+2. Create a long-lived access token: user profile → Security → Long-lived access tokens.
+3. Pass `HA_URL` and `HA_TOKEN` to the container.
+4. Add the commands and the automation to Home Assistant's `configuration.yaml`. Replace `PIXOO_HOST` with the address where pixoo64-for-home runs and `YOUR_INTERCOM` with your intercom name from Developer tools → States:
+
+```yaml
+rest_command:
+  pixoo_doorbell_on:
+    url: "http://PIXOO_HOST:8080/doorbell/on?camera=camera.YOUR_INTERCOM"
+    method: post
+  pixoo_doorbell_off:
+    url: "http://PIXOO_HOST:8080/doorbell/off"
+    method: post
+
+automation pixoo_doorbell:
+  - alias: "Intercom: frame on display"
+    mode: queued
+    triggers:
+      - trigger: state
+        entity_id: event.YOUR_INTERCOM_doorbell_call
+        not_from: [unavailable, unknown]
+    actions:
+      - choose:
+          - conditions: "{{ trigger.to_state.attributes.event_type == 'ring' }}"
+            sequence:
+              - action: rest_command.pixoo_doorbell_on
+          - conditions: "{{ trigger.to_state.attributes.event_type == 'ended' }}"
+            sequence:
+              - action: rest_command.pixoo_doorbell_off
+```
 
 ---
 
